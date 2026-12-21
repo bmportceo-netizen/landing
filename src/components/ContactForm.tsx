@@ -1,73 +1,20 @@
 "use client";
 
-import {
-  startTransition,
-  useActionState,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import {
-  submitInquiry,
-  type InquiryField,
-  type InquiryFormState,
-} from "@/app/actions";
+import { useState } from "react";
+import { submitInquiry } from "@/app/actions";
+import { INQUIRY_LIMITS, PHONE_PATTERN } from "@/lib/inquiryValidation";
 import { COUNTRY_CODES, DEFAULT_COUNTRY_ISO } from "./countryCodes";
-
-// bmport.com 톤: 흰 카드 + 연한 테두리, 8px 모서리, 남색 포커스, 녹색 주요 버튼
-const fieldClass =
-  "rounded-lg border border-brand-input bg-white px-4 py-3 text-base text-brand-ink placeholder:text-brand-muted outline-none transition hover:border-brand-muted focus:border-brand-navy focus:ring-3 focus:ring-brand-navy/10 aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/10";
-
-const inputClass = `w-full ${fieldClass}`;
-
-const initialState: InquiryFormState = { status: "idle" };
-
-/** 영문 / 한글 순서의 라벨 */
-function Label({
-  htmlFor,
-  en,
-  ko,
-  required,
-}: {
-  htmlFor: string;
-  en: string;
-  ko: string;
-  required?: boolean;
-}) {
-  return (
-    <label
-      htmlFor={htmlFor}
-      className="mb-2 block text-[15px] font-bold text-brand-ink"
-    >
-      {en}
-      <span className="font-medium text-brand-muted"> / {ko}</span>
-      {required && (
-        <span className="text-brand-green" aria-hidden="true">
-          {" "}
-          *
-        </span>
-      )}
-    </label>
-  );
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return (
-    <p id={id} className="mt-2 text-[13px] font-medium text-red-600">
-      {message}
-    </p>
-  );
-}
-
-function Bilingual({ en, ko }: { en: ReactNode; ko: ReactNode }) {
-  return (
-    <>
-      {en}
-      <span className="mt-1 block text-[0.9em] text-brand-muted">{ko}</span>
-    </>
-  );
-}
+import {
+  Bilingual,
+  FieldError,
+  Label,
+  errorBannerClass,
+  fieldClass,
+  formCardClass,
+  inputClass,
+  primaryButtonClass,
+} from "./formParts";
+import { useInquiryForm } from "./useInquiryForm";
 
 function SuccessMessage({ onReset }: { onReset: () => void }) {
   return (
@@ -115,26 +62,12 @@ function SuccessMessage({ onReset }: { onReset: () => void }) {
 }
 
 function InquiryForm({ onReset }: { onReset: () => void }) {
-  const [state, formAction, isPending] = useActionState(
-    submitInquiry,
-    initialState,
-  );
+  const { state, isPending, errors, invalid, handleSubmit } =
+    useInquiryForm(submitInquiry);
   const [countryIso, setCountryIso] = useState(DEFAULT_COUNTRY_ISO);
 
   const selectedCountry =
     COUNTRY_CODES.find((c) => c.iso === countryIso) ?? COUNTRY_CODES[0];
-
-  const errors = state.status === "error" ? state.fieldErrors ?? {} : {};
-  const invalid = (field: InquiryField) =>
-    errors[field] ? { "aria-invalid": true, "aria-describedby": `${field}-error` } : {};
-
-  // form의 action 속성 대신 onSubmit에서 액션을 부른다.
-  // (action 속성을 쓰면 React가 제출 뒤 입력값을 비워서, 검증 오류가 나도 내용이 사라진다)
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    startTransition(() => formAction(formData));
-  }
 
   if (state.status === "success") {
     return <SuccessMessage onReset={onReset} />;
@@ -144,12 +77,12 @@ function InquiryForm({ onReset }: { onReset: () => void }) {
     <form
       onSubmit={handleSubmit}
       aria-busy={isPending}
-      className="space-y-6 rounded-2xl border border-brand-line bg-white px-6 py-8 sm:px-10 sm:py-10"
+      className={formCardClass}
     >
       {state.status === "error" && state.message && (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[15px] font-medium text-red-700"
+          className={errorBannerClass}
         >
           {state.message}
         </div>
@@ -164,7 +97,7 @@ function InquiryForm({ onReset }: { onReset: () => void }) {
             type="text"
             autoComplete="name"
             required
-            maxLength={200}
+            maxLength={INQUIRY_LIMITS.name}
             placeholder="John Smith"
             className={inputClass}
             {...invalid("name")}
@@ -179,7 +112,7 @@ function InquiryForm({ onReset }: { onReset: () => void }) {
             type="email"
             autoComplete="email"
             required
-            maxLength={320}
+            maxLength={INQUIRY_LIMITS.email}
             placeholder="you@company.com"
             className={inputClass}
             {...invalid("email")}
@@ -238,7 +171,7 @@ function InquiryForm({ onReset }: { onReset: () => void }) {
             type="tel"
             autoComplete="tel-national"
             inputMode="tel"
-            pattern="[0-9 \-]{4,20}"
+            pattern={PHONE_PATTERN}
             title="Numbers only, without country code / 국가번호를 제외한 숫자만 입력해 주세요."
             placeholder="10-1234-5678"
             className={`${inputClass} min-w-0 flex-1`}
@@ -261,7 +194,7 @@ function InquiryForm({ onReset }: { onReset: () => void }) {
           id="message"
           name="message"
           required
-          maxLength={5000}
+          maxLength={INQUIRY_LIMITS.message}
           rows={6}
           placeholder="Please tell us about your inquiry. / 문의하실 내용을 자유롭게 작성해 주세요."
           className={`${inputClass} resize-y`}
@@ -274,7 +207,7 @@ function InquiryForm({ onReset }: { onReset: () => void }) {
         <button
           type="submit"
           disabled={isPending}
-          className="w-full rounded-lg bg-brand-green px-10 py-4 text-base font-bold text-white transition-colors hover:bg-brand-green-hover focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-green/30 disabled:cursor-wait disabled:opacity-70 sm:w-auto"
+          className={primaryButtonClass}
         >
           {isPending ? "Sending… / 보내는 중…" : "Send Inquiry / 문의 보내기"}
         </button>
