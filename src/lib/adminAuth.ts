@@ -1,8 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
 
-// 관리자 페이지(/admin)용 Basic Auth.
-// ADMIN_USER, ADMIN_PASSWORD가 설정되지 않으면 아무도 들어올 수 없다.
+// 관리자 페이지(/admin)용 Basic Auth. 비밀번호만 확인하고 아이디 칸은 보지 않는다.
+// ADMIN_PASSWORD가 설정되지 않으면 아무도 들어올 수 없다.
 
 function sameText(a: string, b: string): boolean {
   // 길이가 달라도 비교 시간이 같도록 해시끼리 비교한다.
@@ -11,20 +11,17 @@ function sameText(a: string, b: string): boolean {
   return timingSafeEqual(ha, hb);
 }
 
-/** Authorization 헤더가 관리자 계정과 맞는지 확인한다. */
+/** Authorization 헤더의 비밀번호가 관리자 비밀번호와 맞는지 확인한다. */
 export function isAdminAuthorization(header: string | null): boolean {
-  const user = process.env.ADMIN_USER;
   const password = process.env.ADMIN_PASSWORD;
-  if (!user || !password || !header?.startsWith("Basic ")) return false;
+  if (!password || !header?.startsWith("Basic ")) return false;
 
+  // "아이디:비밀번호" 중 첫 콜론 뒤만 비밀번호로 본다. 아이디는 비워도 된다.
   const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
   const sep = decoded.indexOf(":");
   if (sep < 0) return false;
 
-  // 두 값을 모두 비교해 어느 쪽이 틀렸는지 시간으로 드러나지 않게 한다.
-  const userOk = sameText(decoded.slice(0, sep), user);
-  const passwordOk = sameText(decoded.slice(sep + 1), password);
-  return userOk && passwordOk;
+  return sameText(decoded.slice(sep + 1), password);
 }
 
 /**
